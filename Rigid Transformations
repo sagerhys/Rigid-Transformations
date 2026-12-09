@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rigid Transformation Explorer</title>
+<style>
+:root{--yel:#F2B705;--ora:#F28C28;--peri:#7C8CE8;--lav:#B39DDB;--mag:#D6338A;--ink:#222233}
+body{margin:0;font-family:Georgia,serif;color:var(--ink);background:#fff}
+h1{margin:0;padding:10px 16px;font-size:26px;border-left:8px solid var(--mag);background:#D6338A18}
+.wrap{display:flex;gap:24px;padding:16px;align-items:flex-start;flex-wrap:wrap}
+svg{border:1px solid #ddd;background:#fff}
+.panel{width:420px}
+input[type=number]{width:60px;font-size:16px;font-family:inherit;padding:2px 4px}
+select{font-size:16px;font-family:inherit;max-width:100%}
+.box{margin:10px 0;padding:8px 10px;border-left:6px solid var(--c);background:color-mix(in srgb,var(--c) 10%,white)}
+.box>b{display:block;margin-bottom:4px}
+table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;padding:3px 6px;text-align:left}
+th{background:#7C8CE822}.pt,.sub{margin:5px 0}
+</style></head><body>
+<h1>Rigid Transformation Explorer</h1>
+<div class="wrap">
+<svg id="plot" width="620" height="620" viewBox="-10 -10 20 20"></svg>
+<div class="panel">
+<div class="box" style="--c:#F2B705"><b>1. What are you transforming?</b>
+<select id="mode">
+<option value="point">A single point</option>
+<option value="set">A discrete set of points (such as polygon vertices)</option>
+<option value="interval">A continuous interval (infinitely many points)</option>
+<option value="line">A whole line</option>
+</select></div>
+<div class="box" style="--c:#7C8CE8"><b>2. Enter the figure</b><div id="inputs"></div></div>
+<div class="box" style="--c:#F28C28"><b>3. Choose the transformation</b>
+<select id="tf">
+<option value="trans">Translation</option>
+<option value="reflect">Reflection</option>
+<option value="rot">Rotation</option>
+</select><div id="tfin" class="sub"></div></div>
+<div class="box" style="--c:#B39DDB"><b>Result</b><div id="out"></div></div>
+</div></div>
+<script>
+const NS="http://www.w3.org/2000/svg",svg=document.getElementById('plot'),$=i=>document.getElementById(i);
+const el=(n,a)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);svg.appendChild(e);return e};
+const f=v=>{v=Math.round(v*1000)/1000;return String(Object.is(v,-0)?0:v)},pr=p=>'('+f(p[0])+', '+f(p[1])+')',num=i=>parseFloat($(i).value)||0;
+const names='ABCDEFGHIJ',PE='#7C8CE8',OR='#F28C28',MG='#D6338A';
+let setPts=[[0,0],[4,0],[1,3]];
+const N=(id,v)=>`<input id="${id}" type="number" step="any" value="${v}">`;
+function frac(x){if(Math.abs(x-Math.round(x))<1e-9)return String(Math.round(x));for(let d=2;d<=60;d++){const n=Math.round(x*d);if(Math.abs(n/d-x)<1e-9)return (n<0?'-':'')+Math.abs(n)+'/'+d}return String(Math.round(x*10000)/10000)}
+function eq(P,Q){const dx=Q[0]-P[0],dy=Q[1]-P[1];
+ if(Math.abs(dx)<1e-9)return {text:'x = '+frac(P[0]),vert:true,x:P[0]};
+ const m=dy/dx,b=P[1]-m*P[0];let t;
+ const ms=Math.abs(m-1)<1e-9?'x':Math.abs(m+1)<1e-9?'-x':Math.abs(m)<1e-9?'':frac(m)+'x';
+ if(ms==='')t='y = '+frac(b);else t='y = '+ms+(Math.abs(b)<1e-9?'':(b<0?' - ':' + ')+frac(Math.abs(b)));
+ return {text:t,m,b,vert:false}}
+function buildTf(){const k=$('tf').value,d=$('tfin');
+ if(k==='trans')d.innerHTML='shift right '+N('dx',3)+' up '+N('dy',-2);
+ else if(k==='reflect')d.innerHTML='Reflect over: <select id="rk"><option value="x">the x-axis</option><option value="y">the y-axis</option><option value="line">a line y = px + q</option><option value="vert">a vertical line x = c</option></select><div id="rin" class="sub"></div>';
+ else d.innerHTML='angle '+N('ang',90)+'&deg; counterclockwise (negative = clockwise)<br>about the center ('+N('cx',0)+', '+N('cy',0)+')';
+ if(k==='reflect'){const upd=()=>{const r=$('rk').value;$('rin').innerHTML=r==='line'?'y = '+N('p',1)+' x + '+N('q',0):r==='vert'?'x = '+N('c',2):'';$('rin').querySelectorAll('input').forEach(i=>i.addEventListener('input',draw))};$('rk').addEventListener('change',()=>{upd();draw()});upd()}
+ d.querySelectorAll('input').forEach(i=>i.addEventListener('input',draw))}
+function T(p){const k=$('tf').value;
+ if(k==='trans')return [p[0]+num('dx'),p[1]+num('dy')];
+ if(k==='rot'){const t=num('ang')*Math.PI/180,cx=num('cx'),cy=num('cy'),x=p[0]-cx,y=p[1]-cy;return [cx+x*Math.cos(t)-y*Math.sin(t),cy+x*Math.sin(t)+y*Math.cos(t)]}
+ const r=$('rk').value;if(r==='x')return [p[0],-p[1]];if(r==='y')return [-p[0],p[1]];
+ if(r==='vert')return [2*num('c')-p[0],p[1]];
+ const a=num('p'),c=num('q'),k2=(p[0]+a*(p[1]-c))/(1+a*a);return [2*k2-p[0],2*(a*k2+c)-p[1]]}
+function defaultPt(i,n){const t=2*Math.PI*i/n;return [Math.round(3*Math.cos(t)*10)/10,Math.round(3*Math.sin(t)*10)/10]}
+function readSet(){const x=[...document.querySelectorAll('.sx')],y=[...document.querySelectorAll('.sy')];if(x.length)setPts=x.map((e,i)=>[parseFloat(e.value)||0,parseFloat(y[i].value)||0])}
+function buildInputs(){const m=$('mode').value,d=$('inputs');
+ if(m==='point')d.innerHTML='Point P = ('+N('px',3)+', '+N('py',4)+')';
+ else if(m==='set'){d.innerHTML='How many points are in the set (how many sides does the polygon have)? <input id="n" type="number" min="1" max="10" value="'+setPts.length+'"><div id="pts"></div><label><input type="checkbox" id="edges" checked> Also draw the edges between consecutive points</label>';
+  $('n').addEventListener('change',()=>{const k=Math.max(1,Math.min(10,parseInt($('n').value)||1));readSet();while(setPts.length<k)setPts.push(defaultPt(setPts.length,k));setPts.length=k;buildInputs();draw()});
+  $('pts').innerHTML=setPts.map((p,i)=>`<div class="pt">${names[i]} = (<input class="sx" type="number" step="any" value="${p[0]}">, <input class="sy" type="number" step="any" value="${p[1]}">)</div>`).join('')}
+ else if(m==='interval')d.innerHTML='Endpoint A = ('+N('ax',-2)+', '+N('ay',1)+')<br>Endpoint B = ('+N('bx',3)+', '+N('by',4)+')<br><label><input type="checkbox" id="closed" checked> Include the endpoints (closed interval)</label>';
+ else{d.innerHTML='<label><input type="checkbox" id="vl"> Vertical line</label><div id="lin" class="sub"></div>';
+  const upd=()=>{$('lin').innerHTML=$('vl').checked?'x = '+N('lc',2):'y = '+N('lm',2)+' x + '+N('lb',1);$('lin').querySelectorAll('input').forEach(i=>i.addEventListener('input',draw))};$('vl').addEventListener('change',()=>{upd();draw()});upd()}
+ d.querySelectorAll('input').forEach(i=>{if(i.id!=='n'&&i.id!=='vl')i.addEventListener('input',draw)})}
+function grid(){for(let i=-10;i<=10;i++){const z=i===0;el('line',{x1:i,y1:-10,x2:i,y2:10,stroke:z?'#222233':'#e4e4e4','stroke-width':z?0.1:0.04});el('line',{x1:-10,y1:i,x2:10,y2:i,stroke:z?'#222233':'#e4e4e4','stroke-width':z?0.1:0.04});
+ if(i&&i%2==0){el('text',{x:i,y:0.8,'font-size':0.6,'text-anchor':'middle',fill:'#555'}).textContent=i;el('text',{x:0.2,y:-i+0.2,'font-size':0.6,fill:'#555'}).textContent=i}}}
+function dot(p,c,label,hollow){el('circle',{cx:p[0],cy:-p[1],r:0.3,fill:hollow?'#fff':c,stroke:c,'stroke-width':0.1});if(label)el('text',{x:p[0]+0.4,y:-p[1]-0.4,'font-size':0.8,fill:'#222233'}).textContent=label}
+function arrow(p,q){if(Math.hypot(q[0]-p[0],q[1]-p[1])>1e-9)el('line',{x1:p[0],y1:-p[1],x2:q[0],y2:-q[1],stroke:MG,'stroke-width':0.06,'stroke-dasharray':'0.25 0.2'})}
+function drawLine(E,c,w,dash){if(E.vert)el('line',{x1:E.x,y1:-1000,x2:E.x,y2:1000,stroke:c,'stroke-width':w,'stroke-dasharray':dash||''});else el('line',{x1:-1000,y1:-(-1000*E.m+E.b),x2:1000,y2:-(1000*E.m+E.b),stroke:c,'stroke-width':w,'stroke-dasharray':dash||''})}
+function aux(){const k=$('tf').value;
+ if(k==='rot')el('circle',{cx:num('cx'),cy:-num('cy'),r:0.22,fill:'#B39DDB'});
+ if(k==='reflect'){const r=$('rk').value;if(r==='line')drawLine({m:num('p'),b:num('q')},'#D6338A66',0.07,'0.3 0.2');if(r==='vert')drawLine({vert:true,x:num('c')},'#D6338A66',0.07,'0.3 0.2')}}
+function draw(){svg.innerHTML='';grid();aux();const m=$('mode').value;let h='';
+ if(m==='point'){const P=[num('px'),num('py')],Q=T(P);arrow(P,Q);dot(Q,OR,"P'");dot(P,PE,'P');h=`<p>P = ${pr(P)}<br>P' = ${pr(Q)}</p><p>One point goes to exactly one point.</p>`}
+ else if(m==='set'){readSet();const P=setPts,Q=P.map(T),edges=$('edges')&&$('edges').checked&&P.length>1;
+  if(edges){const poly=(pts,c)=>el('polygon',{points:pts.map(p=>p[0]+','+(-p[1])).join(' '),fill:P.length>2?c+'33':'none',stroke:c,'stroke-width':0.12});poly(Q,OR);poly(P,PE)}
+  Q.forEach((q,i)=>{arrow(P[i],q);dot(q,OR,names[i]+"'")});P.forEach((p,i)=>dot(p,PE,names[i]));
+  h='<table><tr><th>Point</th><th>Pre-image</th><th>Image</th></tr>'+P.map((p,i)=>`<tr><td>${names[i]}</td><td>${pr(p)}</td><td>${pr(Q[i])}</td></tr>`).join('')+'</table>';
+  h+=`<p>${P.length} point${P.length>1?'s':''} in, ${Q.length} out.`+(edges?' Each edge moves too, determined by its two transformed endpoints.':'')+'</p>';
+  if(edges&&P.length>2){const d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);h+='<table><tr><th>Side</th><th>Length</th><th>Image length</th></tr>';for(let i=0;i<P.length;i++){const j=(i+1)%P.length;h+=`<tr><td>${names[i]}${names[j]}</td><td>${f(d(P[i],P[j]))}</td><td>${f(d(Q[i],Q[j]))}</td></tr>`}h+='</table>'}}
+ else if(m==='interval'){const A=[num('ax'),num('ay')],B=[num('bx'),num('by')],A2=T(A),B2=T(B),cl=$('closed').checked;
+  const seg=(a,b,c)=>el('line',{x1:a[0],y1:-a[1],x2:b[0],y2:-b[1],stroke:c,'stroke-width':0.25});
+  seg(A2,B2,OR);seg(A,B,PE);arrow(A,A2);arrow(B,B2);dot(A2,OR,"A'",!cl);dot(B2,OR,"B'",!cl);dot(A,PE,'A',!cl);dot(B,PE,'B',!cl);
+  h=`<p>A = ${pr(A)}, B = ${pr(B)}<br>A' = ${pr(A2)}, B' = ${pr(B2)}</p><p>Length of AB = ${f(Math.hypot(B[0]-A[0],B[1]-A[1]))}<br>Length of A'B' = ${f(Math.hypot(B2[0]-A2[0],B2[1]-A2[1]))}</p><p>Infinitely many points move, but the image is the interval between the transformed endpoints. ${cl?'Closed':'Open'} endpoints stay ${cl?'closed':'open'}.</p>`}
+ else{const v=$('vl').checked,P0=v?[num('lc'),0]:[0,num('lb')],P1=v?[num('lc'),1]:[1,num('lm')+num('lb')];
+  const E0=eq(P0,P1),Q0=T(P0),Q1=T(P1),E1=eq(Q0,Q1);
+  drawLine(E1,OR,0.14);drawLine(E0,PE,0.14);arrow(P0,Q0);dot(Q0,OR,"P'");dot(P0,PE,'P');
+  const par=(E0.vert&&E1.vert)||(!E0.vert&&!E1.vert&&Math.abs(E0.m-E1.m)<1e-9);
+  const perp=(E0.vert&&!E1.vert&&Math.abs(E1.m)<1e-9)||(E1.vert&&!E0.vert&&Math.abs(E0.m)<1e-9)||(!E0.vert&&!E1.vert&&Math.abs(E0.m*E1.m+1)<1e-9);
+  const same=par&&(E0.vert?Math.abs(E0.x-E1.x)<1e-9:Math.abs(E0.b-E1.b)<1e-9);
+  h=`<p><b style="color:${PE}">Original:</b> ${E0.text}<br><b style="color:${OR}">Image:</b> ${E1.text}</p><p>The image is ${same?'the same line (it maps onto itself)':par?'parallel to the original':perp?'perpendicular to the original':'neither parallel nor perpendicular to the original'}.</p><p>P is the point of the original line used to track the move.</p>`}
+ $('out').innerHTML=h}
+$('mode').addEventListener('change',()=>{buildInputs();draw()});$('tf').addEventListener('change',()=>{buildTf();draw()});
+buildInputs();buildTf();draw();
+</script></body></html>
